@@ -45,7 +45,9 @@ struct Socket {
         int zero = 0;
         if (zmq_setsockopt(value, ZMQ_LINGER, &zero, sizeof zero) < 0) {
             int e = errno;
-            zmq_close(value);
+            if (zmq_close(value) < 0) {
+                std::cerr << "zmq_close failed\n";
+            }
             errno = e;
             check(-1, "zmq_setsockopt");
         }

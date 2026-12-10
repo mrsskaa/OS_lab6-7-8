@@ -1,5 +1,7 @@
 #include "ipc.hpp"
+#include <algorithm>
 #include <climits>
+#include <list>
 #include <map>
 #include <memory>
 #include <spawn.h>
@@ -11,7 +13,8 @@ extern char **environ;
 struct Node {
     Socket socket;
     pid_t pid = -1;
-    bool ready = false, removing = false;
+    bool ready = false;
+    bool removing = false;
     long long deadline = now_ms() + 2000;
     explicit Node(Context &c) : socket(c) {
     }
@@ -54,7 +57,11 @@ int main(int argc, char **argv) {
         std::string worker(path);
         worker = worker.substr(0, worker.find_last_of('/') + 1) + "worker";
         Context context;
-        std::map<int, std::unique_ptr<Node>> nodes;
+        std::list<std::pair<int, std::unique_ptr<Node>>> nodes;
+        auto find_node = [&](int id) {
+            return std::find_if(nodes.begin(), nodes.end(),
+                                [id](const auto &node) { return node.first == id; });
+        };
         std::map<unsigned long long, Request> pending;
         unsigned long long sequence = 0;
         bool eof = false;
@@ -81,7 +88,7 @@ int main(int argc, char **argv) {
                 eof = true;
                 return;
             }
-            if (!(in >> id) || id < 0) {
+            if (!(in >> id)) {
                 std::cout << "Error: Invalid command\n";
                 return;
             }
@@ -93,7 +100,7 @@ int main(int argc, char **argv) {
                         return;
                     }
                 }
-                if (nodes.count(id)) {
+                if (find_node(id) != nodes.end()) {
                     std::cout << "Error: Already exists\n";
                     return;
                 }
@@ -113,7 +120,7 @@ int main(int argc, char **argv) {
                     std::cout << "Error: posix_spawn: " << strerror(rc) << '\n';
                     return;
                 }
-                nodes.emplace(id, std::move(n));
+                nodes.emplace_back(id, std::move(n));
                 return;
             }
             if (op == "exec") {
@@ -127,10 +134,14 @@ int main(int argc, char **argv) {
                 return;
             }
             if (in >> extra) {
-                std::cout << "Error: Invalid command\n";
+                if (op == "exec") {
+                    std::cout << "Error:" << id << ": Invalid command\n";
+                } else {
+                    std::cout << "Error: Invalid command\n";
+                }
                 return;
             }
-            auto it = nodes.find(id);
+            auto it = find_node(id);
             if (it == nodes.end()) {
                 if (op == "exec") {
                     std::cout << "Error:" << id << ": Not found\n";
@@ -177,7 +188,7 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 int id = ids[i - 1];
-                auto &n = *nodes.at(id);
+                auto &n = *find_node(id)->second;
                 std::istringstream reply(receive(n.socket.value));
                 unsigned long long key;
                 std::string result;
@@ -198,8 +209,8 @@ int main(int argc, char **argv) {
                 if (r.command == "ping") {
                     std::cout << "Ok: 1\n";
                 } else if (r.command == "remove") {
+                    nodes.erase(find_node(id));
                     std::cout << "Ok\n";
-                    nodes.erase(id);
                 } else {
                     std::cout << "Ok:" << id;
                     if (r.command == "time") {
@@ -209,7 +220,7 @@ int main(int argc, char **argv) {
                 }
             }
             for (auto p = pending.begin(); p != pending.end();) {
-                auto target = nodes.find(p->second.id);
+                auto target = find_node(p->second.id);
                 if (now_ms() < p->second.deadline && !p->second.sent &&
                     target != nodes.end() && target->second->ready) {
                     p->second.sent =
@@ -221,7 +232,7 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 unavailable(p->second);
-                auto n = nodes.find(p->second.id);
+                auto n = find_node(p->second.id);
                 if (n != nodes.end() && p->second.command == "remove") {
                     n->second->removing = false;
                 }
