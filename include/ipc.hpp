@@ -1,15 +1,14 @@
 #pragma once
 #include <cerrno>
-#include <cstdlib>
-#include <cstring>
 #include <zmq.h>
-
 #include <chrono>
 #include <csignal>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+
 inline volatile sig_atomic_t stopping = 0;
+
 inline void on_signal(int) {
     stopping = 1;
 }

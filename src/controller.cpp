@@ -9,7 +9,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+
 extern char **environ;
+
 struct Node {
     Socket socket;
     pid_t pid = -1;
