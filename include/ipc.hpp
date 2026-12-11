@@ -19,8 +19,7 @@ inline void check(int rc, const char *name) {
 }
 inline long long now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
+               std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 struct Context {
     void *value = zmq_ctx_new();

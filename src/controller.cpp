@@ -1,6 +1,7 @@
 #include "ipc.hpp"
 #include <algorithm>
 #include <climits>
+#include <cstring>
 #include <list>
 #include <map>
 #include <memory>
@@ -23,7 +24,7 @@ struct Node {
     ~Node() {
         if (pid > 0) {
             if (kill(pid, SIGKILL) < 0 && errno != ESRCH) {
-                std::cerr << "kill: " << strerror(errno) << '\n';
+                std::cerr << "kill: " << std::strerror(errno) << '\n';
             }
             int status;
             pid_t rc;
@@ -31,7 +32,7 @@ struct Node {
                 rc = waitpid(pid, &status, 0);
             } while (rc < 0 && errno == EINTR);
             if (rc < 0 && errno != ECHILD) {
-                std::cerr << "waitpid: " << strerror(errno) << '\n';
+                std::cerr << "waitpid: " << std::strerror(errno) << '\n';
             }
         }
     }
@@ -119,7 +120,7 @@ int main(int argc, char **argv) {
                                      environ);
                 if (rc) {
                     n->pid = -1;
-                    std::cout << "Error: posix_spawn: " << strerror(rc) << '\n';
+                    std::cout << "Error: posix_spawn: " << std::strerror(rc) << '\n';
                     return;
                 }
                 nodes.emplace_back(id, std::move(n));
